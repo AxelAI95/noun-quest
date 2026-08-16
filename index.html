@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Noun Quest – English Platform Game</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    background: linear-gradient(#8fd3ff, #eaf8ff);
+    color: #17324d;
+    overflow: hidden;
+  }
+  #wrap {
+    width: 100vw;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+  }
+  #gameBox {
+    width: min(1100px, 100vw);
+    height: min(680px, 100vh);
+    position: relative;
+    border: 5px solid #ffffff;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 10px 35px rgba(0,0,0,.25);
+    background: #8fd3ff;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(#8fd3ff 0 68%, #dff3ff 68%);
+  }
+  #hud {
+    position: absolute;
+    inset: 12px 14px auto 14px;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+    font-weight: 700;
+    font-size: 18px;
+  }
+  .hudCard {
+    background: rgba(255,255,255,.92);
+    border: 3px solid #17324d;
+    border-radius: 12px;
+    padding: 8px 12px;
+    box-shadow: 0 3px 0 #17324d;
+  }
+  #message {
+    position: absolute;
+    left: 50%;
+    top: 72px;
+    transform: translateX(-50%);
+    background: rgba(255,255,255,.96);
+    border: 3px solid #17324d;
+    border-radius: 14px;
+    padding: 10px 18px;
+    font-size: 18px;
+    font-weight: 700;
+    display: none;
+    z-index: 4;
+    text-align: center;
+    max-width: 85%;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(13,40,61,.78);
+    display: grid;
+    place-items: center;
+    z-index: 10;
+  }
+  .panel {
+    width: min(650px, 90%);
+    background: #fffdf5;
+    border: 5px solid #17324d;
+    border-radius: 22px;
+    padding: 28px;
+    text-align: center;
+    box-shadow: 0 8px 0 #17324d;
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-size: clamp(30px, 5vw, 54px);
+    color: #ff7b36;
+    text-shadow: 2px 2px 0 #17324d;
+  }
+  .subtitle {
+    font-size: 20px;
+    line-height: 1.45;
+  }
+  .rules {
+    text-align: left;
+    display: inline-block;
+    margin: 8px auto 18px;
+    font-size: 18px;
+    line-height: 1.5;
+  }
+  button {
+    cursor: pointer;
+    border: 4px solid #17324d;
+    border-radius: 12px;
+    background: #ffd447;
+    color: #17324d;
+    padding: 12px 24px;
+    font-size: 21px;
+    font-weight: 800;
+    box-shadow: 0 5px 0 #17324d;
+  }
+  button:active {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #17324d;
+  }
+  #smallHelp {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    z-index: 2;
+    background: rgba(255,255,255,.9);
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 2px solid #17324d;
+    font-weight: 700;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="gameBox">
+    <canvas id="game" width="1100" height="680"></canvas>
+
+    <div id="hud">
+      <div class="hudCard">⭐ Score: <span id="score">0</span></div>
+      <div class="hudCard">📘 Level: <span id="level">1</span></div>
+      <div class="hudCard">❤️ Lives: <span id="lives">3</span></div>
+      <div class="hudCard">🔤 Nouns left: <span id="left">0</span></div>
+    </div>
+
+    <div id="message"></div>
+    <div id="smallHelp">A = left · D = right · SPACE = jump</div>
+
+    <div id="startOverlay" class="overlay">
+      <div class="panel">
+        <h1>NOUN QUEST</h1>
+        <div class="subtitle">
+          Help the explorer collect <b>English nouns</b> and avoid the grammar monsters!
+        </div>
+        <div class="rules">
+          🟢 Collect words that are <b>NOUNS</b>.<br>
+          👾 Avoid words that are <b>verbs, adjectives and adverbs</b>.<br>
+          ⌨️ Move with <b>A</b> and <b>D</b>.<br>
+          ⬆️ Jump with the <b>SPACE BAR</b>.<br>
+          🚩 Collect all nouns to finish the level.
+        </div><br>
+        <button id="startBtn">START GAME</button>
+      </div>
+    </div>
+
+    <div id="endOverlay" class="overlay" style="display:none;">
+      <div class="panel">
+        <h1 id="endTitle">Great job!</h1>
+        <p id="endText" class="subtitle"></p>
+        <button id="restartBtn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const scoreEl = document.getElementById("score");
+const livesEl = document.getElementById("lives");
+const levelEl = document.getElementById("level");
+const leftEl = document.getElementById("left");
+const messageEl = document.getElementById("message");
+const startOverlay = document.getElementById("startOverlay");
+const endOverlay = document.getElementById("endOverlay");
+const endTitle = document.getElementById("endTitle");
+const endText = document.getElementById("endText");
+
+const W = canvas.width, H = canvas.height;
+const gravity = 0.72;
+const keys = {};
+let running = false;
+let score = 0;
+let lives = 3;
+let levelIndex = 0;
+let messageTimer = null;
+let cameraX = 0;
+
+const levels = [
+  {
+    nouns: ["dog", "school", "book", "teacher", "apple", "friend"],
+    bad: [
+      ["run","VERB"],["happy","ADJECTIVE"],["quickly","ADVERB"],
+      ["jump","VERB"],["small","ADJECTIVE"],["slowly","ADVERB"]
+    ],
+    width: 2400
+  },
+  {
+    nouns: ["city", "music", "family", "computer", "garden", "window", "football"],
+    bad: [
+      ["beautiful","ADJECTIVE"],["write","VERB"],["carefully","ADVERB"],
+      ["eat","VERB"],["strong","ADJECTIVE"],["loudly","ADVERB"],["think","VERB"]
+    ],
+    width: 2800
+  },
+  {
+    nouns: ["adventure", "language", "student", "mountain", "breakfast", "library", "holiday", "country"],
+    bad: [
+      ["exciting","ADJECTIVE"],["speak","VERB"],["quietly","ADVERB"],
+      ["clever","ADJECTIVE"],["travel","VERB"],["always","ADVERB"],
+      ["interesting","ADJECTIVE"],["learn","VERB"]
+    ],
+    width: 3200
+  }
+];
+
+let worldWidth = levels[0].width;
+let platforms = [];
+let nouns = [];
+let enemies = [];
+let flag = null;
+
+const player = {
+  x: 100, y: 500, w: 42, h: 54,
+  vx: 0, vy: 0, speed: 0.75, maxSpeed: 6.2,
+  jump: 14.5, grounded: false, invincible: 0
+};
+
+function makePlatforms(level) {
+  const p = [
+    {x:0,y:610,w:level.width,h:70},
+    {x:250,y:510,w:210,h:25},
+    {x:560,y:445,w:200,h:25},
+    {x:860,y:520,w:190,h:25},
+    {x:1160,y:420,w:220,h:25},
+    {x:1490,y:500,w:230,h:25},
+    {x:1840,y:405,w:210,h:25},
+    {x:2150,y:510,w:230,h:25}
+  ];
+  if (level.width > 2500) {
+    p.push({x:2470,y:430,w:230,h:25});
+  }
+  if (level.width > 2900) {
+    p.push({x:2820,y:505,w:220,h:25});
+  }
+  return p;
+}
+
+function resetLevel() {
+  const L = levels[levelIndex];
+  worldWidth = L.width;
+  platforms = makePlatforms(L);
+  player.x = 100;
+  player.y = 500;
+  player.vx = 0;
+  player.vy = 0;
+  player.invincible = 0;
+  cameraX = 0;
+
+  const nounSpots = [
+    [330,465],[625,400],[915,475],[1230,375],
+    [1560,455],[1900,360],[2220,465],[2535,385],[2880,460]
+  ];
+
+  nouns = L.nouns.map((word, i) => ({
+    x:nounSpots[i][0], y:nounSpots[i][1]-30, w:88, h:34,
+    word, collected:false, bob:Math.random()*6.28
+  }));
+
+  const badSpots = [
+    [470,565],[770,565],[1045,565],[1390,565],
+    [1740,565],[2070,565],[2385,565],[2720,565],[3060,565]
+  ];
+
+  enemies = L.bad.map((pair, i) => ({
+    x:badSpots[i][0], y:566, w:74, h:44,
+    word:pair[0], type:pair[1],
+    dir:i%2===0?1:-1,
+    minX:badSpots[i][0]-85, maxX:badSpots[i][0]+85,
+    speed:1.1 + (i%3)*0.25
+  }));
+
+  flag = {x:worldWidth-105, y:495, w:18, h:115};
+  updateHUD();
+}
+
+function updateHUD() {
+  scoreEl.textContent = score;
+  livesEl.textContent = lives;
+  levelEl.textContent = levelIndex + 1;
+  leftEl.textContent = nouns.filter(n=>!n.collected).length;
+}
+
+function showMessage(text, good=true) {
+  messageEl.textContent = text;
+  messageEl.style.display = "block";
+  messageEl.style.borderColor = good ? "#207a3a" : "#b52828";
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(()=> messageEl.style.display="none", 1200);
+}
+
+function rects(a,b) {
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+
+function hitPlayer() {
+  if (player.invincible > 0) return;
+  lives--;
+  updateHUD();
+  showMessage("Careful! That was not a noun.", false);
+  player.invincible = 120;
+  player.x = Math.max(80, player.x - 180);
+  player.y = 420;
+  player.vx = -2;
+  player.vy = -6;
+  if (lives <= 0) gameOver(false);
+}
+
+function gameOver(win) {
+  running = false;
+  endOverlay.style.display = "grid";
+  if (win) {
+    endTitle.textContent = "Noun Master!";
+    endText.innerHTML = `You completed all levels with <b>${score} points</b>.<br>Excellent noun spotting!`;
+  } else {
+    endTitle.textContent = "Game Over";
+    endText.innerHTML = `You scored <b>${score} points</b>.<br>Try again and look carefully at the word class!`;
+  }
+}
+
+function nextLevel() {
+  levelIndex++;
+  if (levelIndex >= levels.length) {
+    gameOver(true);
+  } else {
+    showMessage("Level complete! Next level!", true);
+    resetLevel();
+  }
+}
+
+function update() {
+  if (!running) return;
+
+  if (keys["a"] || keys["ArrowLeft"]) player.vx -= player.speed;
+  if (keys["d"] || keys["ArrowRight"]) player.vx += player.speed;
+  player.vx *= 0.84;
+  player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
+
+  player.vy += gravity;
+  player.x += player.vx;
+
+  if (player.x < 0) { player.x=0; player.vx=0; }
+  if (player.x + player.w > worldWidth) { player.x=worldWidth-player.w; player.vx=0; }
+
+  const oldY = player.y;
+  player.y += player.vy;
+  player.grounded = false;
+
+  for (const p of platforms) {
+    const wasAbove = oldY + player.h <= p.y + 6;
+    const isCrossing = player.y + player.h >= p.y;
+    const horizontal = player.x + player.w > p.x && player.x < p.x + p.w;
+    if (wasAbove && isCrossing && horizontal && player.vy >= 0) {
+      player.y = p.y - player.h;
+      player.vy = 0;
+      player.grounded = true;
+    }
+  }
+
+  if (player.y > H + 150) {
+    lives--;
+    updateHUD();
+    if (lives <= 0) gameOver(false);
+    else {
+      showMessage("Watch the gaps!", false);
+      player.x = Math.max(80, player.x - 250);
+      player.y = 420;
+      player.vx = 0;
+      player.vy = 0;
+    }
+  }
+
+  nouns.forEach(n => {
+    n.bob += 0.06;
+    if (!n.collected && rects(player,n)) {
+      n.collected = true;
+      score += 100;
+      showMessage(`✓ "${n.word}" is a NOUN! +100`, true);
+      updateHUD();
+    }
+  });
+
+  enemies.forEach(e => {
+    e.x += e.dir * e.speed;
+    if (e.x < e.minX || e.x > e.maxX) e.dir *= -1;
+    if (rects(player,e)) hitPlayer();
+  });
+
+  if (player.invincible > 0) player.invincible--;
+
+  if (rects(player,flag)) {
+    if (nouns.every(n=>n.collected)) nextLevel();
+    else showMessage("Collect all nouns before going to the flag!", false);
+  }
+
+  const target = player.x - W*0.38;
+  cameraX += (target-cameraX)*0.08;
+  cameraX = Math.max(0, Math.min(worldWidth-W, cameraX));
+}
+
+function drawCloud(x,y,s=1) {
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  ctx.beginPath();
+  ctx.arc(x,y,28*s,0,Math.PI*2);
+  ctx.arc(x+35*s,y-10*s,36*s,0,Math.PI*2);
+  ctx.arc(x+75*s,y,28*s,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawBackground() {
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,"#82d4ff");
+  grad.addColorStop(1,"#dff7ff");
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,W,H);
+
+  // distant hills
+  ctx.fillStyle="#8ecf77";
+  for(let i=-1;i<8;i++){
+    const x = i*220 - (cameraX*0.2)%220;
+    ctx.beginPath();
+    ctx.arc(x,610,170,Math.PI,Math.PI*2);
+    ctx.fill();
+  }
+
+  drawCloud(150-(cameraX*.08)%1200,120,1.1);
+  drawCloud(600-(cameraX*.05)%1500,180,.9);
+  drawCloud(950-(cameraX*.1)%1600,95,.75);
+
+  ctx.fillStyle="#ffe26c";
+  ctx.beginPath();
+  ctx.arc(960,95,45,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawWorld() {
+  ctx.save();
+  ctx.translate(-cameraX,0);
+
+  // platforms
+  platforms.forEach((p,i)=>{
+    ctx.fillStyle = "#8b5a2b";
+    ctx.fillRect(p.x,p.y,p.w,p.h);
+    ctx.fillStyle = "#56a94f";
+    ctx.fillRect(p.x,p.y,p.w,9);
+    ctx.fillStyle = "rgba(255,255,255,.15)";
+    for(let x=p.x+12; x<p.x+p.w; x+=35) ctx.fillRect(x,p.y+16,15,5);
+  });
+
+  // nouns
+  nouns.forEach(n=>{
+    if(n.collected) return;
+    const yy = n.y + Math.sin(n.bob)*5;
+    ctx.save();
+    ctx.shadowColor="rgba(0,0,0,.25)";
+    ctx.shadowBlur=6;
+    ctx.fillStyle="#47c86f";
+    roundRect(n.x,yy,n.w,n.h,10,true);
+    ctx.shadowBlur=0;
+    ctx.strokeStyle="#155d31";
+    ctx.lineWidth=3;
+    roundRect(n.x,yy,n.w,n.h,10,false,true);
+    ctx.fillStyle="#fff";
+    ctx.font="bold 18px Arial";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText(n.word,n.x+n.w/2,yy+n.h/2);
+    ctx.restore();
+  });
+
+  // enemies
+  enemies.forEach(e=>{
+    ctx.fillStyle="#7e4dcc";
+    roundRect(e.x,e.y,e.w,e.h,14,true);
+    ctx.fillStyle="#fff";
+    ctx.beginPath(); ctx.arc(e.x+18,e.y+15,6,0,6.28); ctx.arc(e.x+56,e.y+15,6,0,6.28); ctx.fill();
+    ctx.fillStyle="#17243d";
+    ctx.beginPath(); ctx.arc(e.x+18,e.y+16,2.5,0,6.28); ctx.arc(e.x+56,e.y+16,2.5,0,6.28); ctx.fill();
+    ctx.fillStyle="#fff";
+    ctx.font="bold 14px Arial";
+    ctx.textAlign="center";
+    ctx.fillText(e.word,e.x+e.w/2,e.y+34);
+
+    ctx.fillStyle="#5a2e9c";
+    ctx.beginPath();
+    ctx.moveTo(e.x+8,e.y+44); ctx.lineTo(e.x+17,e.y+53); ctx.lineTo(e.x+25,e.y+44);
+    ctx.moveTo(e.x+48,e.y+44); ctx.lineTo(e.x+58,e.y+53); ctx.lineTo(e.x+66,e.y+44);
+    ctx.fill();
+
+    ctx.fillStyle="rgba(255,255,255,.85)";
+    ctx.font="bold 10px Arial";
+    ctx.fillText(e.type,e.x+e.w/2,e.y-7);
+  });
+
+  // flag
+  ctx.fillStyle="#555";
+  ctx.fillRect(flag.x,flag.y,6,flag.h);
+  ctx.fillStyle="#ff5353";
+  ctx.beginPath();
+  ctx.moveTo(flag.x+6,flag.y);
+  ctx.lineTo(flag.x+65,flag.y+18);
+  ctx.lineTo(flag.x+6,flag.y+36);
+  ctx.closePath();
+  ctx.fill();
+
+  // player
+  ctx.save();
+  if(player.invincible>0 && Math.floor(player.invincible/6)%2===0) ctx.globalAlpha=.3;
+  // body
+  ctx.fillStyle="#ff7b36";
+  roundRect(player.x,player.y+15,player.w,39,10,true);
+  // head
+  ctx.fillStyle="#ffd3a6";
+  ctx.beginPath(); ctx.arc(player.x+21,player.y+12,16,0,Math.PI*2); ctx.fill();
+  // hat
+  ctx.fillStyle="#e23b3b";
+  ctx.fillRect(player.x+5,player.y-1,32,8);
+  ctx.fillRect(player.x+11,player.y-7,22,8);
+  // eyes
+  ctx.fillStyle="#17324d";
+  ctx.beginPath(); ctx.arc(player.x+16,player.y+10,2,0,6.28); ctx.arc(player.x+28,player.y+10,2,0,6.28); ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function roundRect(x,y,w,h,r,fill,stroke){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  if(fill) ctx.fill();
+  if(stroke) ctx.stroke();
+}
+
+function draw() {
+  drawBackground();
+  drawWorld();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener("keydown", e=>{
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if(e.code === "Space") {
+    e.preventDefault();
+    if(running && player.grounded) {
+      player.vy = -player.jump;
+      player.grounded = false;
+    }
+  }
+});
+document.addEventListener("keyup", e=> keys[e.key.toLowerCase()] = false);
+
+document.getElementById("startBtn").addEventListener("click", ()=>{
+  score=0; lives=3; levelIndex=0;
+  resetLevel();
+  startOverlay.style.display="none";
+  endOverlay.style.display="none";
+  running=true;
+});
+
+document.getElementById("restartBtn").addEventListener("click", ()=>{
+  score=0; lives=3; levelIndex=0;
+  resetLevel();
+  endOverlay.style.display="none";
+  running=true;
+});
+
+resetLevel();
+loop();
+</script>
+</body>
+</html>
